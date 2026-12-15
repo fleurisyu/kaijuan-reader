@@ -1,0 +1,8 @@
+.env*
+!.env.example
+node_modules/
+*.log
+*.epub
+*.txt
+.DS_Store
+Thumbs.db

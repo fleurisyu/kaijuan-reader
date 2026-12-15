@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>开卷 · Niii</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="flight.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <button id="home" aria-label="开卷首页"><i>Niii</i> 开卷</button>
+      <nav>
+        <button id="shelf">我的书架</button
+        ><button id="import">导入电子书</button>
+        <button
+          id="ai"
+          role="switch"
+          aria-checked="false"
+          title="启用 DeepSeek 伴读"
+        >
+          AI 伴读 <span></span>
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section id="welcome" aria-label="开卷书房">
+        <canvas id="stars" aria-hidden="true"></canvas>
+        <button id="enter" aria-label="进入书房"></button>
+      </section>
+      <section id="library" hidden>
+        <div id="rack"></div>
+        <div class="libraryControls">
+          <div class="row">
+            <button id="prevBook" aria-label="上一本">←</button>
+            <button id="layout">✦　全部展开</button>
+            <button id="nextBook" aria-label="下一本">→</button>
+          </div>
+          <div class="row">
+            <button id="continue"></button><button id="cover">更换封面</button>
+          </div>
+        </div>
+      </section>
+      <section id="reader" hidden>
+        <div class="readingBar">
+          <button id="back">‹ 书架</button><strong id="name"></strong>
+          <button id="smaller" aria-label="缩小字号">字−</button
+          ><button id="larger" aria-label="放大字号">字＋</button>
+          <button id="tabs">书签</button><button id="notes">笔记</button>
+        </div>
+        <div id="desk">
+          <div id="tools">
+            <button id="pen" aria-label="钢笔" title="钢笔 · 划线写笔记">
+              钢笔
+            </button>
+            <button id="marker" aria-label="荧光笔" title="荧光笔 · 划亮原文">
+              荧光笔
+            </button>
+            <button
+              id="eraser"
+              aria-label="橡皮擦"
+              title="橡皮擦 · 点选已有勾画"
+            >
+              橡皮擦
+            </button>
+            <div id="palette" hidden></div>
+          </div>
+          <div id="spread">
+            <article id="left" class="page"></article>
+            <article id="right" class="page"></article>
+            <aside id="aside" hidden></aside>
+          </div>
+          <div id="ribbons"></div>
+        </div>
+        <footer>
+          <button id="prev" aria-label="上一页">←</button>
+          <input
+            id="progress"
+            type="range"
+            min="0"
+            max="1000"
+            value="0"
+            aria-label="阅读进度"
+          /><output id="percent"></output>
+          <button id="next" aria-label="下一页">→</button>
+        </footer>
+      </section>
+    </main>
+    <dialog id="popup">
+      <button id="close" aria-label="关闭">×</button>
+      <h2 id="heading"></h2>
+      <div id="content"></div>
+    </dialog>
+    <div id="message" role="status" hidden></div>
+  </body>
+</html>
