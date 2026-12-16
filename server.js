@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { resolve, dirname, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import prompt from "./assistant.json" with { type: "json" };
+import { translate } from "./translate.js";
 const root = dirname(fileURLToPath(import.meta.url));
 if (existsSync(resolve(root, ".env")))
   process.loadEnvFile(resolve(root, ".env"));
@@ -16,6 +17,7 @@ const mime = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
 };
 export async function explain(data, key, send = fetch) {
   const { title, quote, context, mode, question, previous } = data;
@@ -94,7 +96,10 @@ async function serve(req, res) {
     return json(403, { error: "请使用本机地址打开开卷。" });
   if (url.pathname === "/api/status")
     return json(200, { configured: !!process.env.DEEPSEEK_API_KEY });
-  if (req.method === "POST" && url.pathname === "/api/read") {
+  if (
+    req.method === "POST" &&
+    ["/api/read", "/api/translate"].includes(url.pathname)
+  ) {
     if (
       req.headers.origin !== "http://" + address ||
       req.headers["content-type"] !== "application/json"
@@ -111,6 +116,22 @@ async function serve(req, res) {
       data = JSON.parse(raw);
     } catch {
       return json(400, { error: "请求格式有误。" });
+    }
+    if (url.pathname === "/api/translate") {
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      try {
+        return json(200, await translate(data ?? {}, controller.signal));
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        const message =
+          e.code === "ERR_MODULE_NOT_FOUND"
+            ? "翻译组件尚未安装，请在开卷目录运行 npm ci --ignore-scripts 后重启。"
+            : "本地翻译暂时不可用。首次使用需联网下载语言包，请检查网络后重试。";
+        return json(502, {
+          error: e.message.startsWith("请选") ? e.message : message,
+        });
+      }
     }
     try {
       return json(

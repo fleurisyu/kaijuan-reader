@@ -1,6 +1,6 @@
 {
   "name": "kaijuan-reader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "开卷 · 中文电子书阅读与 AI 伴读",
@@ -10,5 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2"
   }
 }

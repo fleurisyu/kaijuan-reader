@@ -11,16 +11,26 @@
   <body>
     <header>
       <button id="home" aria-label="开卷首页"><i>Niii</i> 开卷</button>
+      <div class="readingBar">
+        <strong id="name"></strong>
+        <button id="tabs">书签</button><button id="notes">笔记</button>
+      </div>
       <nav>
-        <button id="shelf">我的书架</button
-        ><button id="import">导入电子书</button>
+        <button id="shelf" aria-label="我的书架">
+          <span class="fullLabel">我的</span>书架
+        </button>
+        <button id="import" aria-label="导入电子书">
+          导入<span class="fullLabel">电子书</span>
+        </button>
         <button
           id="ai"
           role="switch"
           aria-checked="false"
+          aria-label="AI 伴读"
           title="启用 DeepSeek 伴读"
         >
-          AI 伴读 <span></span>
+          <span>AI<span class="fullLabel"> 伴读</span></span
+          ><span class="switch"></span>
         </button>
       </nav>
     </header>
@@ -31,32 +41,37 @@
       </section>
       <section id="library" hidden>
         <div id="rack"></div>
-        <div class="libraryControls">
+        <div id="emptyShelf" hidden>
+          <h2>书架还是空的</h2>
+          <button id="addFirst" class="secondary">导入电子书</button>
+        </div>
+        <div class="libraryControls" id="libraryControls">
           <div class="row">
             <button id="prevBook" aria-label="上一本">←</button>
             <button id="layout">✦　全部展开</button>
             <button id="nextBook" aria-label="下一本">→</button>
           </div>
-          <div class="row">
-            <button id="continue"></button><button id="cover">更换封面</button>
+          <div class="row" id="currentBook">
+            <button id="continue"></button
+            ><button id="cover" title="改名、更换封面或移出书架">
+              管理书籍
+            </button>
           </div>
         </div>
       </section>
       <section id="reader" hidden>
-        <div class="readingBar">
-          <button id="back">‹ 书架</button><strong id="name"></strong>
-          <button id="smaller" aria-label="缩小字号">字−</button
-          ><button id="larger" aria-label="放大字号">字＋</button>
-          <button id="tabs">书签</button><button id="notes">笔记</button>
-        </div>
         <div id="desk">
           <div id="tools">
-            <button id="pen" aria-label="钢笔" title="钢笔 · 划线写笔记">
-              钢笔
-            </button>
-            <button id="marker" aria-label="荧光笔" title="荧光笔 · 划亮原文">
-              荧光笔
-            </button>
+            <button
+              id="pen"
+              aria-label="钢笔"
+              title="钢笔 · 划线写笔记"
+            ></button>
+            <button
+              id="marker"
+              aria-label="荧光笔"
+              title="荧光笔 · 划亮原文"
+            ></button>
             <button
               id="eraser"
               aria-label="橡皮擦"
@@ -65,6 +80,9 @@
               橡皮擦
             </button>
             <div id="palette" hidden></div>
+            <button id="translate" title="划选原文，在本机进行中英互译">
+              翻译
+            </button>
           </div>
           <div id="spread">
             <article id="left" class="page"></article>
@@ -72,6 +90,10 @@
             <aside id="aside" hidden></aside>
           </div>
           <div id="ribbons"></div>
+          <div id="fontControls" role="group" aria-label="正文字号">
+            <button id="smaller" aria-label="缩小字号">字−</button>
+            <button id="larger" aria-label="放大字号">字＋</button>
+          </div>
         </div>
         <footer>
           <button id="prev" aria-label="上一页">←</button>

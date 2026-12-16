@@ -31,16 +31,55 @@ export const annotations = (id) =>
   transaction(["marks"], "readonly", (s) => s.index("book").getAll(id));
 export const addBook = ({ id, title, cover, text, created = Date.now() }) =>
   transaction(["shelf", "texts"], "readwrite", (s, t) => {
-    s.add({ id, title, cover, created, position: 0, tags: [] });
+    // The text key enforces uniqueness. Reimport can reuse a removed book's location.
     t.add(text, id);
+    const request = s.get(id);
+    request.onsuccess = () => {
+      const { position = 0, tags = [] } = request.result || {};
+      s.put({ id, title, cover, created, position, tags });
+    };
+  });
+export const removeBook = (id, clearData, sample) =>
+  transaction(["shelf", "texts", "marks"], "readwrite", (s, t, m) => {
+    const request = s.get(id);
+    request.onsuccess = () => {
+      const item = request.result;
+      if (!item || item.removed) return;
+      t.delete(id);
+      if (!clearData) {
+        s.put({ ...item, removed: true });
+        return;
+      }
+      // Remember dismissed samples so startup won't recreate them.
+      if (sample) s.put({ id, removed: true });
+      else s.delete(id);
+      const cursor = m.index("book").openCursor(id);
+      cursor.onsuccess = () => {
+        if (!cursor.result) return;
+        cursor.result.delete();
+        cursor.result.continue();
+      };
+    };
   });
 export const changeBook = (id, fields) =>
   transaction(["shelf"], "readwrite", (s) => {
     const request = s.get(id);
-    request.onsuccess = () => s.put({ ...request.result, ...fields });
+    request.onsuccess = () => {
+      if (!request.result || request.result.removed)
+        return s.transaction.abort();
+      s.put({ ...request.result, ...fields });
+    };
   });
-export const addMark = (m) =>
-  transaction(["marks"], "readwrite", (s) => s.add(m));
+// Both marks and AI answers have their own IDs. Erasing a mark leaves its answers intact.
+export const addEntry = (m) =>
+  transaction(["shelf", "marks"], "readwrite", (s, marks) => {
+    const request = s.get(m.book);
+    request.onsuccess = () => {
+      if (!request.result || request.result.removed)
+        return s.transaction.abort();
+      marks.add(m);
+    };
+  });
 export const editMark = (id, note) =>
   transaction(["marks"], "readwrite", (s) => {
     const request = s.get(id);
@@ -48,5 +87,5 @@ export const editMark = (id, note) =>
       if (request.result) s.put({ ...request.result, note });
     };
   });
-export const eraseMark = (id) =>
+export const eraseEntry = (id) =>
   transaction(["marks"], "readwrite", (s) => s.delete(id));

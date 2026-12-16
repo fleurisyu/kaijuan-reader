@@ -1,6 +1,7 @@
 .env*
 !.env.example
 node_modules/
+.models/
 *.log
 *.epub
 *.txt
