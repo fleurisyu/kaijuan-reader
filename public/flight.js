@@ -4,6 +4,8 @@ const BookFlight = (() => {
   const paper = new Image();
   paper.src = "art/paper.png";
   let running;
+  // 记录最近一次翻动的张数，便于验收「普通翻页只翻一张」。
+  let last = { count: 0, fan: false, single: false, forward: true };
 
   function stop() {
     if (!running) return;
@@ -15,7 +17,7 @@ const BookFlight = (() => {
   addEventListener("resize", stop);
   addEventListener("pagehide", stop);
 
-  function drawLeaf(ctx, width, height, progress) {
+  function drawLeaf(ctx, width, height, progress, tone) {
     const phase = (Math.PI * (1 - Math.cos(Math.PI * progress))) / 2;
     const lift = Math.sin(phase);
     const top = width * Math.cos(phase - 0.19 * lift);
@@ -50,7 +52,8 @@ const BookFlight = (() => {
     );
     path.closePath();
     ctx.save();
-    ctx.fillStyle = "#f3e8d8";
+    // 翻页底色跟随本书纸色；深墨纸用略亮的同族色，翻动的纸叶才看得出边。
+    ctx.fillStyle = tone.paper;
     ctx.shadowColor = "rgba(57, 36, 14," + 0.34 * lift + ")";
     ctx.shadowBlur = 22 * lift;
     ctx.shadowOffsetX = 14 * lift;
@@ -75,11 +78,16 @@ const BookFlight = (() => {
         width * 2,
         height * 1.2,
       );
+      // 纹理与纸色相乘，保留纸纹同时换成当前纸色。
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = tone.paper;
+      ctx.fill(path);
+      ctx.globalCompositeOperation = "source-over";
     }
     const light = ctx.createLinearGradient(0, 0, top || 1, bottom - top);
     light.addColorStop(0, "rgba(86,57,25,.17)");
     light.addColorStop(0.09, "rgba(119,84,49,.04)");
-    light.addColorStop(0.46, "rgba(255,253,229,.35)");
+    light.addColorStop(0.46, tone.dark ? "rgba(255,253,229,.2)" : "rgba(255,253,229,.35)");
     light.addColorStop(0.88, "rgba(144,106,59,.06)");
     light.addColorStop(1, "rgba(91,65,35,.18)");
     ctx.globalAlpha *= 0.35 + 0.65 * lift;
@@ -90,9 +98,10 @@ const BookFlight = (() => {
     ctx.restore();
   }
 
-  function play(host, { forward, fan, single }) {
+  function play(host, { forward, fan, single, paper: tone, dark }) {
     stop();
     if (reduced.matches || !host.isConnected) return;
+    const leaf = { paper: tone || "#f3e8d8", dark: !!dark };
     const { width: w, height: h } = host.getBoundingClientRect();
     if (!w || !h) return;
     const canvas = document.createElement("canvas");
@@ -109,6 +118,7 @@ const BookFlight = (() => {
     const count = fan ? 4 : 1,
       duration = fan ? 560 : 440,
       delay = fan ? 85 : 0;
+    last = { count, fan: !!fan, single: !!single, forward: !!forward };
     const job = { canvas, frame: 0 };
     running = job;
     const start = performance.now();
@@ -126,12 +136,12 @@ const BookFlight = (() => {
         const t = (elapsed - i * delay) / duration;
         if (t < 0 || t >= 1) continue;
         ctx.globalAlpha = Math.min(1, (1 - t) * 7);
-        drawLeaf(ctx, width, h * 0.84, t);
+        drawLeaf(ctx, width, h * 0.84, t, leaf);
       }
       ctx.restore();
       job.frame = requestAnimationFrame(tick);
     }
     tick(start);
   }
-  return { play, stop };
+  return { play, stop, shape: () => last };
 })();

@@ -2,6 +2,7 @@
 !.env.example
 node_modules/
 .models/
+.models.zip
 *.log
 *.epub
 *.txt

@@ -49,20 +49,37 @@ test("拒绝损坏或空白的电子书", async () => {
   await assert.rejects(parseBook(new File(["bad"], "bad.epub")), /损坏/);
   await assert.rejects(parseBook(new File(["  "], "blank.txt")), /有效正文/);
 });
-test("发送 JSON 请求，只传选段及允许的字段", async () => {
+test("首轮请求只传选段、模式与问题，不传书名、前后文、历史回答和私人批注", async () => {
   const answer = await explain(
-    { title: "书名", quote: "片段", note: "私人手记" },
+    {
+      requestId: "q01",
+      mode: "读者提问",
+      quote: "片段",
+      question: "这句话在说什么？",
+      note: "私人手记",
+    },
     "stub",
     async (url, opts) => {
       const body = JSON.parse(opts.body);
       assert.equal(body.response_format.type, "json_object");
-      assert.equal(JSON.parse(body.messages.at(-1).content).quote, "片段");
+      const sent = JSON.parse(body.messages.at(-1).content);
+      assert.deepEqual(sent, {
+        requestId: "q01",
+        mode: "读者提问",
+        quote: "片段",
+        question: "这句话在说什么？",
+      });
       assert(!opts.body.includes("私人手记"));
+      assert(!("context" in sent) && !("title" in sent) && !("previous" in sent));
       return Response.json({
         choices: [
           {
             message: {
-              content: JSON.stringify({ summary: "直答", detail: "说明" }),
+              content: JSON.stringify({
+                status: "answered",
+                summary: "直答",
+                detail: "说明",
+              }),
             },
           },
         ],
@@ -70,6 +87,82 @@ test("发送 JSON 请求，只传选段及允许的字段", async () => {
     },
   );
   assert.equal(answer.summary, "直答");
+  assert.equal(answer.status, "answered");
+});
+test("只有显式提供时才附前后文、书名与上一条回答", async () => {
+  await explain(
+    {
+      quote: "片段",
+      title: "示例书名",
+      context: "前文 … 后文",
+      previous: "答".repeat(1200),
+    },
+    "stub",
+    async (url, opts) => {
+      const sent = JSON.parse(
+        JSON.parse(opts.body).messages.at(-1).content,
+      );
+      assert.equal(sent.title, "示例书名");
+      assert.equal(sent.context, "前文 … 后文");
+      assert.equal(sent.previous.length, 1000);
+      return Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                status: "answered",
+                summary: "直答",
+                detail: "说明",
+              }),
+            },
+          },
+        ],
+      });
+    },
+  );
+});
+test("保留 need_context、need_metadata 与 uncertain，不静默当作正常回答", async () => {
+  for (const status of ["need_context", "need_metadata", "uncertain"]) {
+    const answer = await explain(
+      { quote: "帝从之", question: "之指什么？" },
+      "stub",
+      async () =>
+        Response.json({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  status,
+                  summary: "还缺一条信息",
+                  detail: "",
+                  uncertainty: "依据不足",
+                }),
+              },
+            },
+          ],
+        }),
+    );
+    assert.equal(answer.status, status);
+    assert.equal(answer.summary, "还缺一条信息");
+  }
+  await assert.rejects(
+    explain({ quote: "片段" }, "stub", async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                status: "answered",
+                summary: "只有标题",
+                detail: "",
+              }),
+            },
+          },
+        ],
+      }),
+    ),
+    /完整讲解/,
+  );
 });
 test("缺少密钥、服务错误或空响应均有可读提示", async () => {
   const input = { quote: "一句话" };

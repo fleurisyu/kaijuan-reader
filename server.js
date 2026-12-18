@@ -5,7 +5,17 @@ import { existsSync } from "node:fs";
 import { resolve, dirname, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import prompt from "./assistant.json" with { type: "json" };
-import { translate } from "./translate.js";
+import { MODEL_SIZE, cachedDirections, translate } from "./translate.js";
+import {
+  mockEnabled,
+  mockReply,
+  mockRequests,
+  mockScenario,
+  mockTranslate,
+  mockTranslateEnabled,
+  resetMock,
+  setMockScenario,
+} from "./mock-ai.js";
 const root = dirname(fileURLToPath(import.meta.url));
 if (existsSync(resolve(root, ".env")))
   process.loadEnvFile(resolve(root, ".env"));
@@ -20,10 +30,24 @@ const mime = {
   ".svg": "image/svg+xml",
 };
 export async function explain(data, key, send = fetch) {
-  const { title, quote, context, mode, question, previous } = data;
+  const { requestId, mode, quote, title, context, question, previous } =
+    data ?? {};
   if (!key) throw Error("请先配置 DeepSeek API Key。");
   if (typeof quote !== "string" || !quote.trim() || quote.length > 4000)
     throw Error("请选取 1 至 4000 字。");
+  // 只转发读者已确认的字段，首轮不带书名、前后文与历史回答。
+  const payload = {
+    requestId,
+    mode,
+    quote,
+    question: typeof question === "string" ? question : "",
+  };
+  if (typeof context === "string" && context.trim())
+    payload.context = context;
+  if (typeof title === "string" && title.trim())
+    payload.title = title.trim().slice(0, 120);
+  if (typeof previous === "string" && previous.trim())
+    payload.previous = previous.slice(0, 1000);
   const request = {
     ...prompt,
     model: process.env.DEEPSEEK_MODEL || prompt.model,
@@ -31,14 +55,7 @@ export async function explain(data, key, send = fetch) {
       ...prompt.messages,
       {
         role: "user",
-        content: JSON.stringify({
-          title,
-          quote,
-          context,
-          mode,
-          question,
-          previous,
-        }),
+        content: JSON.stringify(payload),
       },
     ],
   };
@@ -65,18 +82,90 @@ export async function explain(data, key, send = fetch) {
   try {
     answer = JSON.parse(content);
   } catch {}
-  if (
-    typeof answer?.summary !== "string" ||
-    !answer.summary.trim() ||
-    typeof answer.detail !== "string"
+  const text = (name) => (typeof answer?.[name] === "string" ? answer[name] : "");
+  const status = ["answered", "need_context", "need_metadata", "uncertain"].includes(
+    answer?.status,
   )
+    ? answer.status
+    : "answered";
+  const summary = text("summary");
+  const detail = text("detail");
+  if (!summary.trim() || (status === "answered" && !detail.trim()))
     throw Error("没有收到完整讲解，请重试。");
-  return Object.fromEntries(
-    ["summary", "detail", "uncertainty", "followUp"].map((k) => [
-      k,
-      typeof answer[k] === "string" ? answer[k] : "",
-    ]),
+  return {
+    requestId: payload.requestId ?? "",
+    status,
+    summary,
+    detail,
+    uncertainty: text("uncertainty"),
+    followUp: text("followUp"),
+  };
+}
+async function readJson(req) {
+  let raw = "";
+  req.setEncoding("utf8");
+  for await (const chunk of req) {
+    raw += chunk;
+    if (raw.length > 20000) {
+      const error = Error("选段太长，请缩短。");
+      error.status = 413;
+      throw error;
+    }
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    const error = Error("请求格式有误。");
+    error.status = 400;
+    throw error;
+  }
+}
+function sameOrigin(req) {
+  return (
+    req.headers.origin === "http://" + address &&
+    req.headers["content-type"] === "application/json"
   );
+}
+async function handleMock(req, res, url, json) {
+  if (url.pathname === "/api/mock/requests" && req.method === "GET")
+    return json(200, { count: mockRequests().length, requests: mockRequests() });
+  if (url.pathname === "/api/mock/scenario") {
+    if (req.method === "GET") {
+      const name = url.searchParams.get("name") || "";
+      if (name === "reset") {
+        resetMock();
+        return json(200, { ...mockScenario(), count: 0 });
+      }
+      if (!name) return json(200, mockScenario());
+      try {
+        setMockScenario(name, url.searchParams.get("delay") || 0);
+      } catch (e) {
+        return json(400, { error: e.message });
+      }
+      return json(200, mockScenario());
+    }
+    if (req.method === "POST") {
+      if (!sameOrigin(req)) return json(403, { error: "请求来源异常。" });
+      let body;
+      try {
+        body = await readJson(req);
+      } catch (e) {
+        return json(e.status, { error: e.message });
+      }
+      try {
+        setMockScenario(body.scenario, body.delay);
+      } catch (e) {
+        return json(400, { error: e.message });
+      }
+      return json(200, mockScenario());
+    }
+  }
+  if (url.pathname === "/api/mock/reset" && req.method === "POST") {
+    if (!sameOrigin(req)) return json(403, { error: "请求来源异常。" });
+    resetMock();
+    return json(200, { ...mockScenario(), count: 0 });
+  }
+  return json(404, { error: "没有此模拟接口" });
 }
 async function serve(req, res) {
   const url = new URL(req.url, "http://" + address);
@@ -94,30 +183,42 @@ async function serve(req, res) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   if (req.headers.host !== address)
     return json(403, { error: "请使用本机地址打开开卷。" });
+  if (mockEnabled() && url.pathname.startsWith("/api/mock/"))
+    return handleMock(req, res, url, json);
   if (url.pathname === "/api/status")
-    return json(200, { configured: !!process.env.DEEPSEEK_API_KEY });
+    return json(200, {
+      configured: mockEnabled() || !!process.env.DEEPSEEK_API_KEY,
+      mock: mockEnabled(),
+    });
+  if (url.pathname === "/api/translate/status" && req.method === "GET")
+    return json(200, {
+      size: MODEL_SIZE,
+      ready: cachedDirections(),
+      mock: mockTranslateEnabled(),
+    });
   if (
     req.method === "POST" &&
     ["/api/read", "/api/translate"].includes(url.pathname)
   ) {
-    if (
-      req.headers.origin !== "http://" + address ||
-      req.headers["content-type"] !== "application/json"
-    )
-      return json(403, { error: "请求来源异常。" });
-    let raw = "";
-    req.setEncoding("utf8");
-    for await (const chunk of req) {
-      raw += chunk;
-      if (raw.length > 20000) return json(413, { error: "选段太长，请缩短。" });
-    }
+    if (!sameOrigin(req)) return json(403, { error: "请求来源异常。" });
     let data;
     try {
-      data = JSON.parse(raw);
-    } catch {
-      return json(400, { error: "请求格式有误。" });
+      data = await readJson(req);
+    } catch (e) {
+      return json(e.status, { error: e.message });
     }
     if (url.pathname === "/api/translate") {
+      if (mockTranslateEnabled()) {
+        // 模拟服务仅测试环境启用：可用 x-kaijuan-mock: fail 验证失败与重试。
+        try {
+          return json(
+            200,
+            mockTranslate(data ?? {}, req.headers["x-kaijuan-mock"] === "fail"),
+          );
+        } catch (e) {
+          return json(502, { error: e.message });
+        }
+      }
       const controller = new AbortController();
       res.once("close", () => controller.abort());
       try {
@@ -130,6 +231,24 @@ async function serve(req, res) {
             : "本地翻译暂时不可用。首次使用需联网下载语言包，请检查网络后重试。";
         return json(502, {
           error: e.message.startsWith("请选") ? e.message : message,
+        });
+      }
+    }
+    if (mockEnabled()) {
+      const controller = new AbortController();
+      req.once("aborted", () => controller.abort());
+      res.once("close", () => controller.abort());
+      try {
+        return json(200, {
+          ...(await mockReply(data ?? {}, controller.signal)),
+          mock: true,
+        });
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        return json(502, {
+          error: e.message.startsWith("模拟")
+            ? e.message
+            : "模拟服务请求失败。",
         });
       }
     }

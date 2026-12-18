@@ -8,8 +8,31 @@ const revisions = new Map([
   ["zh-en", "8e3032ebeebbacda779fe95efa64c03b962f83f3"],
 ]);
 const cache = fileURLToPath(new URL("./.models", import.meta.url));
+const modelFiles = [
+  "config.json",
+  "generation_config.json",
+  "tokenizer_config.json",
+  "tokenizer.json",
+  "onnx/encoder_model_quantized.onnx",
+  "onnx/decoder_model_merged_quantized.onnx",
+];
+export const MODEL_SIZE = "253 MB";
 let engine, loadedDirection;
 let queue = Promise.resolve();
+
+function isCached(direction) {
+  if (!revisions.has(direction)) return false;
+  const path = join(cache, "onnx-community/opus-mt-" + direction, revisions.get(direction));
+  return modelFiles.every((file) => existsSync(join(path, file)));
+}
+
+// 供界面在下载前说明：哪些方向已经在本机，哪些仍需准备。
+export function cachedDirections() {
+  return {
+    "en-zh": isCached("en-zh"),
+    "zh-en": isCached("zh-en"),
+  };
+}
 
 async function load(direction) {
   if (loadedDirection === direction && engine) return engine;
@@ -18,14 +41,7 @@ async function load(direction) {
   engine = null;
   const model = "onnx-community/opus-mt-" + direction;
   const path = join(cache, model, revisions.get(direction));
-  const cached = [
-    "config.json",
-    "generation_config.json",
-    "tokenizer_config.json",
-    "tokenizer.json",
-    "onnx/encoder_model_quantized.onnx",
-    "onnx/decoder_model_merged_quantized.onnx",
-  ].every((file) => existsSync(join(path, file)));
+  const cached = isCached(direction);
   env.allowRemoteModels = !cached;
   engine = await pipeline("translation", cached ? path : model, {
     device: "cpu",
