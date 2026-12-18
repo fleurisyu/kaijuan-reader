@@ -1182,7 +1182,8 @@ async function collectMark(mark) {
     return;
   }
   const copies = rawCopies.map(normalizeCopy).filter(Boolean);
-  const options = collectOptions(mark, answers.filter((answer) => answer.mark === mark.id));
+  const relatedAnswers = mark.id ? answers.filter((answer) => answer.mark === mark.id) : [];
+  const options = collectOptions(mark, relatedAnswers);
   const c = popup("收进笔记本");
   const select = element("select");
   select.setAttribute("aria-label", "目标笔记本");

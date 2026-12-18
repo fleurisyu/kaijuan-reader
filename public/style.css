@@ -1032,6 +1032,9 @@ body:has(#reader:not([hidden])) header {
   position: relative;
 }
 @media (min-width: 900px) and (min-height: 541px) {
+  #aside .panelTop {
+    padding-right: clamp(65px, 7cqw, 100px);
+  }
   #desk[data-paper="3"] #aside {
     margin: 4% 5% 2%;
     padding: 5% 6%;
